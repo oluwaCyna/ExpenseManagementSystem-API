@@ -2,7 +2,7 @@
 
 **Version**: 1.0.0  
 **Last Updated**: 2026-11-27  
-**Base URL**: `http://localhost:8000/api` (Development) | `https://api.expensemanagement.com/api` (Production)
+**Base URL**: `http://localhost:8000/api`
 
 ---
 
@@ -966,9 +966,9 @@ curl -X GET http://localhost:8000/api/logs \
 ## Support
 
 For API issues or questions:
-- 📧 Email: api-support@expensemanagement.com
-- 📖 Documentation: https://docs.expensemanagement.com
-- 🐛 Issues: https://github.com/expensemanagement/api/issues
+- 📧 Email: 
+- 📖 Documentation: 
+- 🐛 Issues: https://github.com/oluwaCyna/ExpenseManagementSystem-API/issues
 
 ---
 

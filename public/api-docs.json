@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "contact": {
       "name": "API Support",
-      "email": "support@expensemanagement.com"
+      "email": ""
     },
     "license": {
       "name": "MIT"
@@ -18,7 +18,7 @@
       "description": "Development Server"
     },
     {
-      "url": "https://api.expensemanagement.com/api",
+      "url": "",
       "description": "Production Server"
     }
   ],
