@@ -16,6 +16,7 @@ use App\Models\ExpenseApproval;
 use App\Services\CacheService;
 use App\Traits\ApiResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ExpenseController extends Controller
 {
@@ -91,7 +92,7 @@ class ExpenseController extends Controller
     {
         $expense = Expense::withTrashed()->findOrFail($expenseId);
 
-        $this->authorize('delete', $expense);
+        $this->authorize('restore', $expense);
 
         $expense->restore();
 
@@ -102,20 +103,36 @@ class ExpenseController extends Controller
     {
         $this->authorize('approve', $expense);
 
-        if ($expense->status !== ExpenseStatus::Pending) {
+        $validated = $request->validated();
+
+        $approved = DB::transaction(function () use ($expense, $validated) {
+            $lockedExpense = Expense::whereKey($expense->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedExpense->status !== ExpenseStatus::Pending) {
+                return false;
+            }
+
+            ExpenseApproval::create([
+                'expense_id' => $lockedExpense->id,
+                'approved_by' => auth()->id(),
+                'action' => 'approved',
+                'comment' => $validated['comment'] ?? null,
+            ]);
+
+            $lockedExpense->update([
+                'status' => ExpenseStatus::Approved,
+            ]);
+
+            return true;
+        });
+
+        if (! $approved) {
             return $this->error('Only pending expenses can be approved', 422);
         }
 
-        $validated = $request->validated();
-
-        ExpenseApproval::create([
-            'expense_id' => $expense->id,
-            'approved_by' => auth()->id(),
-            'action' => 'approved',
-            'comment' => $validated['comment'] ?? null,
-        ]);
-
-        $expense->update(['status' => ExpenseStatus::Approved]);
+        $expense->refresh();
 
         return $this->success(new ExpenseResource($expense), 'Expense approved successfully');
     }
@@ -124,23 +141,37 @@ class ExpenseController extends Controller
     {
         $this->authorize('approve', $expense);
 
-        if ($expense->status !== ExpenseStatus::Pending) {
+        $validated = $request->validated();
+
+        $rejected = DB::transaction(function () use ($expense, $validated) {
+            $lockedExpense = Expense::whereKey($expense->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedExpense->status !== ExpenseStatus::Pending) {
+                return false;
+            }
+
+            ExpenseApproval::create([
+                'expense_id' => $lockedExpense->id,
+                'approved_by' => auth()->id(),
+                'action' => 'rejected',
+                'comment' => $validated['rejection_reason'],
+            ]);
+
+            $lockedExpense->update([
+                'status' => ExpenseStatus::Rejected,
+                'rejection_reason' => $validated['rejection_reason'],
+            ]);
+
+            return true;
+        });
+
+        if (! $rejected) {
             return $this->error('Only pending expenses can be rejected', 422);
         }
 
-        $validated = $request->validated();
-
-        ExpenseApproval::create([
-            'expense_id' => $expense->id,
-            'approved_by' => auth()->id(),
-            'action' => 'rejected',
-            'comment' => $validated['rejection_reason'],
-        ]);
-
-        $expense->update([
-            'status' => ExpenseStatus::Rejected,
-            'rejection_reason' => $validated['rejection_reason'],
-        ]);
+        $expense->refresh();
 
         return $this->success(new ExpenseResource($expense), 'Expense rejected successfully');
     }
@@ -149,23 +180,37 @@ class ExpenseController extends Controller
     {
         $this->authorize('resubmit', $expense);
 
-        if ($expense->status !== ExpenseStatus::Rejected) {
+        $validated = $request->validated();
+
+        $resubmitted = DB::transaction(function () use ($expense, $validated) {
+            $lockedExpense = Expense::whereKey($expense->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedExpense->status !== ExpenseStatus::Rejected) {
+                return false;
+            }
+
+            ExpenseApproval::create([
+                'expense_id' => $lockedExpense->id,
+                'approved_by' => auth()->id(),
+                'action' => 'resubmitted',
+                'comment' => $validated['comment'] ?? null,
+            ]);
+
+            $lockedExpense->update([
+                'status' => ExpenseStatus::Pending,
+                'rejection_reason' => null,
+            ]);
+
+            return true;
+        });
+
+        if (! $resubmitted) {
             return $this->error('Only rejected expenses can be resubmitted', 422);
         }
 
-        $validated = $request->validated();
-
-        ExpenseApproval::create([
-            'expense_id' => $expense->id,
-            'approved_by' => auth()->id(),
-            'action' => 'resubmitted',
-            'comment' => $validated['comment'] ?? null,
-        ]);
-
-        $expense->update([
-            'status' => ExpenseStatus::Pending,
-            'rejection_reason' => null,
-        ]);
+        $expense->refresh();
 
         return $this->success(new ExpenseResource($expense), 'Expense resubmitted successfully');
     }

@@ -25,7 +25,7 @@ class CacheService
     /**
      * Remember a value in cache using tags.
      */
-    public function remember(string $tag, string $key, \Closure $callback, int $hours = self::DEFAULT_TTL): mixed
+    public function remember(array|string $tag, string $key, \Closure $callback, int $hours = self::DEFAULT_TTL): mixed
     {
         return Cache::tags($tag)->remember($key, now()->addHours($hours), $callback);
     }
@@ -37,7 +37,7 @@ class CacheService
     {
         $key = "expenses.company.{$companyId}.page.{$page}.search.{$search}";
 
-        return $this->remember(self::EXPENSES_TAG, $key, $callback);
+        return $this->remember([self::EXPENSES_TAG, "company.{$companyId}.expenses"], $key, $callback);
     }
 
     /**
@@ -47,7 +47,7 @@ class CacheService
     {
         $key = "users.company.{$companyId}.page.{$page}";
 
-        return $this->remember(self::USERS_TAG, $key, $callback);
+        return $this->remember([self::USERS_TAG, "company.{$companyId}.users"], $key, $callback);
     }
 
     /**
@@ -55,7 +55,7 @@ class CacheService
      */
     public function flushExpenseCache(int $companyId): void
     {
-        Cache::tags(self::EXPENSES_TAG)->flush();
+        Cache::tags("company.{$companyId}.expenses")->flush();
     }
 
     /**
@@ -63,7 +63,7 @@ class CacheService
      */
     public function flushUserCache(int $companyId): void
     {
-        Cache::tags(self::USERS_TAG)->flush();
+        Cache::tags("company.{$companyId}.users")->flush();
     }
 
     /**

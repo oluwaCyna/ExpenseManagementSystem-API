@@ -72,7 +72,8 @@ class ExpensePolicy
      */
     public function restore(User $user, Expense $expense): bool
     {
-        return false;
+        return $user->isAdmin() &&
+            $user->company_id === $expense->company_id;
     }
 
     /**

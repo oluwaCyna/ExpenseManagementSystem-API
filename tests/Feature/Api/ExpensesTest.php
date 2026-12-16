@@ -216,3 +216,26 @@ test('audit log is created on delete of an expense', function () {
         ->user_id->toBe($this->user->id)
         ->company_id->toBe($this->company->id);
 });
+
+test('user cannot update another company expense', function () {
+    $anotherCompany = Company::factory()->create();
+
+    $anotherUser = User::factory()->create([
+        'company_id' => $anotherCompany->id,
+        'role' => 'Admin',
+    ]);
+
+    $expense = Expense::factory()->create([
+        'company_id' => $anotherCompany->id,
+        'user_id' => $anotherUser->id,
+        'title' => 'Original Title',
+    ]);
+
+    $response = $this->putJson("/api/expenses/{$expense->id}", [
+        'title' => 'Modified Title',
+    ]);
+
+    $response->assertForbidden();
+
+    expect($expense->fresh()->title)->toBe('Original Title');
+});

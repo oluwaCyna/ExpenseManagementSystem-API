@@ -167,6 +167,41 @@ it('prevents deleting attachment from wrong expense', function () {
     $response->assertNotFound();
 });
 
+it('prevents users from deleting attachments belonging to another company', function () {
+    $companyA = Company::factory()->create();
+    $companyB = Company::factory()->create();
+
+    $adminA = User::factory()->create([
+        'role' => 'Admin',
+        'company_id' => $companyA->id,
+    ]);
+
+    $adminB = User::factory()->create([
+        'role' => 'Admin',
+        'company_id' => $companyB->id,
+    ]);
+
+    $expense = Expense::factory()->create([
+        'company_id' => $companyA->id,
+        'user_id' => $adminA->id,
+    ]);
+
+    $attachment = ExpenseAttachment::factory()->create(['expense_id' => $expense->id]);
+
+    Sanctum::actingAs($adminB, ['*']);
+
+    $response = $this->deleteJson(
+        "/api/expenses/{$expense->id}/attachments/{$attachment->id}"
+    );
+
+    $response->assertForbidden();
+
+    $this->assertDatabaseHas('expense_attachments', [
+        'id' => $attachment->id,
+        'deleted_at' => null,
+    ]);
+});
+
 it('formats file size correctly', function () {
     $admin = User::factory()->create(['role' => 'Admin']);
     $company = Company::factory()->create();
@@ -183,4 +218,95 @@ it('formats file size correctly', function () {
     ]);
 
     expect($attachment->getFileSizeFormatted())->toBe('1 MB');
+});
+
+it('allows authorized users to download an attachment', function () {
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $company = Company::factory()->create();
+
+    $admin->update(['company_id' => $company->id]);
+
+    $expense = Expense::factory()->create([
+        'company_id' => $company->id,
+        'user_id' => $admin->id,
+    ]);
+
+    $path = "expenses/{$expense->id}/receipt.jpg";
+
+    Storage::disk('public')->put($path, 'test attachment content');
+
+    $attachment = ExpenseAttachment::factory()->create([
+        'expense_id' => $expense->id,
+        'path' => $path,
+    ]);
+
+    Sanctum::actingAs($admin, ['*']);
+
+    $response = $this->getJson(
+        "/api/attachments/{$attachment->id}/download"
+    );
+
+    $response->assertOk();
+});
+
+it('prevents users from downloading attachments belonging to another company', function () {
+    $companyA = Company::factory()->create();
+    $companyB = Company::factory()->create();
+
+    $adminA = User::factory()->create([
+        'role' => 'Admin',
+        'company_id' => $companyA->id,
+    ]);
+
+    $adminB = User::factory()->create([
+        'role' => 'Admin',
+        'company_id' => $companyB->id,
+    ]);
+
+    $expense = Expense::factory()->create([
+        'company_id' => $companyA->id,
+        'user_id' => $adminA->id,
+    ]);
+
+    $path = "expenses/{$expense->id}/receipt.jpg";
+
+    Storage::disk('public')->put($path, 'test attachment content');
+
+    $attachment = ExpenseAttachment::factory()->create([
+        'expense_id' => $expense->id,
+        'path' => $path,
+    ]);
+
+    Sanctum::actingAs($adminB, ['*']);
+
+    $response = $this->getJson(
+        "/api/attachments/{$attachment->id}/download"
+    );
+
+    $response->assertForbidden();
+});
+
+it('returns 404 when the attachment file does not exist', function () {
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $company = Company::factory()->create();
+
+    $admin->update(['company_id' => $company->id]);
+
+    $expense = Expense::factory()->create([
+        'company_id' => $company->id,
+        'user_id' => $admin->id,
+    ]);
+
+    $attachment = ExpenseAttachment::factory()->create([
+        'expense_id' => $expense->id,
+        'path' => "expenses/{$expense->id}/missing.jpg",
+    ]);
+
+    Sanctum::actingAs($admin, ['*']);
+
+    $response = $this->getJson(
+        "/api/attachments/{$attachment->id}/download"
+    );
+
+    $response->assertNotFound();
 });

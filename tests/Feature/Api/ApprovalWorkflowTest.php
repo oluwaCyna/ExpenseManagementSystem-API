@@ -3,6 +3,7 @@
 use App\Enums\ExpenseStatus;
 use App\Models\Company;
 use App\Models\Expense;
+use App\Models\ExpenseApproval;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -435,5 +436,35 @@ class ApprovalWorkflowTest extends TestCase
         $response->assertForbidden();
         $expense->refresh();
         expect($expense->status)->toBe(ExpenseStatus::Pending);
+    }
+
+    public function test_rolls_back_approval_record_when_expense_update_fails(): void
+    {
+        Sanctum::actingAs($this->manager);
+
+        $expense = Expense::factory()->create([
+            'company_id' => $this->company->id,
+            'user_id' => $this->employee->id,
+            'status' => ExpenseStatus::Pending,
+        ]);
+
+        Expense::updating(function ($expense) {
+            if ($expense->isDirty('status')) {
+                throw new RuntimeException('Simulated expense update failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+
+        expect(fn () => $this->postJson(
+            "/api/expenses/{$expense->id}/approve",
+            ['comment' => 'Approved']
+        ))->toThrow(RuntimeException::class);
+
+        expect(
+            ExpenseApproval::where('expense_id', $expense->id)->exists()
+        )->toBeFalse();
+
+        expect($expense->fresh()->status)->toBe(ExpenseStatus::Pending);
     }
 }
